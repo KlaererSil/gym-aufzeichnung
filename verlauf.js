@@ -10,6 +10,15 @@ export function besteJeTag(saetze) {
   return [...beste.values()].sort((a, b) => (a.datum < b.datum ? -1 : 1));
 }
 
+// Mehr Gewicht als je zuvor oder mehr Wiederholungen mit dem bisherigen Höchstgewicht.
+// Am ersten Trainingstag einer Übung gibt es noch nichts zu übertreffen.
+export function istBestwert(satz, bisher) {
+  if (!bisher.some(s => s.datum < satz.datum)) return false;
+  const gewicht = Math.max(...bisher.map(s => s.gewicht));
+  const wiederholungen = Math.max(...bisher.filter(s => s.gewicht === gewicht).map(s => s.wiederholungen));
+  return satz.gewicht > gewicht || (satz.gewicht === gewicht && satz.wiederholungen > wiederholungen);
+}
+
 const HOEHE = 300, TAG = 864e5;
 
 // Zeichnet Gewicht und Wiederholungen untereinander mit gemeinsamer Zeitachse.

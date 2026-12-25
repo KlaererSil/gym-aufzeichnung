@@ -29,7 +29,11 @@ export function sicherungLesen(text) {
 
   const uebungen = d.uebungen.map((u, i) => {
     pruefen(istText(u?.id) && istText(u.name) && u.name.length <= 40);
-    return { id: u.id, name: u.name, position: Number.isFinite(u.position) ? u.position : i };
+    const uebung = { id: u.id, name: u.name, position: Number.isFinite(u.position) ? u.position : i };
+    // Notiz und Pause fehlen in Sicherungen vor Version 1.2.0.
+    if (istText(u.notiz)) uebung.notiz = u.notiz.slice(0, 200);
+    if (Number.isInteger(u.pause) && u.pause >= 15 && u.pause <= 600) uebung.pause = u.pause;
+    return uebung;
   });
   const bekannt = new Set(uebungen.map(u => u.id));
   const saetze = d.saetze.map(s => {
@@ -41,5 +45,5 @@ export function sicherungLesen(text) {
   });
   pruefen(eindeutig(uebungen) && eindeutig(saetze));
   const zeit = new Date(d.erstellt);
-  return { uebungen, saetze, letzteUebung: bekannt.has(d.letzteUebung) ? d.letzteUebung : null, vom: isNaN(zeit) ? null : tagVon(zeit) };
+  return { uebungen, saetze, letzteUebung: bekannt.has(d.letzteUebung) ? d.letzteUebung : null, vom: isNaN(zeit) ? null : tagVon(zeit), zeitpunkt: isNaN(zeit) ? null : zeit.getTime() };
 }

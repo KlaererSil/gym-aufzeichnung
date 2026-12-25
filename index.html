@@ -29,6 +29,11 @@
     <button class="wide" id="firstBackup">Sicherung wiederherstellen</button>
   </section>
   <section id="log" hidden>
+    <button id="note"></button>
+    <div id="remind" class="note" hidden>
+      <p id="remindText"></p>
+      <div class="pair"><button id="remindLater">Später</button><button id="remindNow" class="primary">Jetzt sichern</button></div>
+    </div>
     <form id="entry" novalidate>
       <div class="row">
         <strong id="nth"></strong>
@@ -44,6 +49,8 @@
     </form>
     <h2 id="dayTitle" class="sub"></h2>
     <ul id="day" class="sets"></ul>
+    <h2 id="prevTitle" class="sub"></h2>
+    <ul id="prev" class="sets"></ul>
   </section>
   <section id="history" hidden>
     <div class="seg" id="ranges" role="group" aria-label="Zeitraum">
@@ -57,6 +64,12 @@
   </section>
   <p id="error" class="err" role="alert"></p>
 </main>
+<div id="timer" role="timer" aria-label="Pause" hidden>
+  <span id="timerText"></span>
+  <button id="timerLess" aria-label="15 Sekunden kürzer">−15</button>
+  <button id="timerMore" aria-label="15 Sekunden länger">+15</button>
+  <button id="timerStop">Beenden</button>
+</div>
 <nav id="tabs" hidden>
   <button data-tab="log"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M7 6v12M17 6v12M3.5 9v6M20.5 9v6M7 12h10"/></svg>Erfassen</button>
   <button data-tab="history"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18l6-6 4 3 8-9"/></svg>Verlauf</button>
@@ -88,6 +101,14 @@
   <p class="mute">Zum Bearbeiten einen Satz antippen</p>
   <ul id="ddList" class="sets"></ul>
   <p id="ddError" class="err" role="alert"></p>
+</dialog>
+<dialog id="noteDialog" aria-labelledby="nTitle">
+  <div class="row"><h2 id="nTitle">Notiz</h2><button class="link" data-close>Abbrechen</button></div>
+  <form id="noteForm">
+    <textarea id="noteText" rows="3" maxlength="200" placeholder="Zum Beispiel: Sitzhöhe 4" aria-label="Notiz zur Übung"></textarea>
+    <p id="nError" class="err" role="alert"></p>
+    <button class="big">Notiz sichern</button>
+  </form>
 </dialog>
 <dialog id="edit" aria-labelledby="edTitle">
   <div class="row"><h2 id="edTitle">Satz bearbeiten</h2><button class="link" data-close>Abbrechen</button></div>

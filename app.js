@@ -1,7 +1,8 @@
 import * as db from './db.js';
 import { heute, tagKurz, tagLang, vorMonaten, kg, satzText, gewichtLesen, wiederholungenLesen } from './format.js';
 import { sicherungsDatei, sicherungLesen, DateiFehler } from './sicherung.js';
-import { besteJeTag, zeichnen } from './verlauf.js';
+import * as pause from './pause.js';
+import { besteJeTag, istBestwert, zeichnen } from './verlauf.js';
 
 const $ = id => document.getElementById(id);
 
@@ -26,11 +27,12 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-function toast(text) {
+function toast(text, bestwert = false) {
+  $('toast').classList.toggle('best', bestwert);
   $('toast').textContent = text;
   $('toast').classList.add('on');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => $('toast').classList.remove('on'), 1600);
+  toast.timer = setTimeout(() => $('toast').classList.remove('on'), bestwert ? 4000 : 1600);
 }
 
 // Zeigt Fehler an, statt sie zu verschlucken: Nichts gilt als gespeichert, was es nicht ist.
@@ -42,7 +44,7 @@ const sicher = work => async (...args) => {
     console.error(e);
     const text = 'Das hat nicht geklappt, es wurde nichts gespeichert. Schließe die App und öffne sie neu.';
     if ($('confirm').open) $('confirm').close();
-    ($('edit').open ? $('edError') : $('dayDialog').open ? $('ddError') : $('backup').open ? $('bError') : $('exercises').open ? $('exError') : $('error')).textContent = text;
+    ($('noteDialog').open ? $('nError') : $('edit').open ? $('edError') : $('dayDialog').open ? $('ddError') : $('backup').open ? $('bError') : $('exercises').open ? $('exError') : $('error')).textContent = text;
   }
 };
 
@@ -71,6 +73,8 @@ function render() {
   }
   $('title').hidden = $('empty').hidden = !!u;
   $('name').textContent = u?.name ?? '';
+  $('note').textContent = u?.notiz || '+ Notiz';
+  $('note').classList.toggle('leer', !u?.notiz);
 }
 
 const satzZeilen = saetze => saetze.map((s, i) =>
@@ -111,6 +115,8 @@ async function erfassungLaden() {
     : `Letztes Mal ${frueher.length} ${frueher.length === 1 ? 'Satz' : 'Sätze'} (${tagKurz(letzter)})`;
   $('dayTitle').textContent = !saetze.length ? '' : istHeute ? 'Heute' : tagLang(datum);
   $('day').replaceChildren(...satzZeilen(saetze));
+  $('prevTitle').textContent = letzter ? `Letztes Training, ${tagLang(letzter)}` : '';
+  $('prev').replaceChildren(...satzZeilen(frueher));
 }
 
 /* ---------- Verlauf ---------- */
@@ -264,6 +270,20 @@ const verschieben = sicher(async (uebung, schritt) => {
   $('editName').closest('li').scrollIntoView({ block: 'nearest' });
 });
 
+// Ändert einzelne Felder einer Übung, ohne die übrigen anzufassen.
+async function uebungAendern(id, felder) {
+  const uebung = state.uebungen.find(u => u.id === id);
+  if (!uebung) return;
+  await db.uebungenSpeichern([{ ...uebung, ...felder }]);
+  Object.assign(uebung, felder);
+}
+
+const notizSichern = sicher(async () => {
+  await uebungAendern(state.uebungId, { notiz: $('noteText').value.trim() });
+  $('noteDialog').close();
+  render();
+});
+
 async function loeschenFragen(uebung) {
   const n = await db.anzahlSaetze(uebung.id);
   const folge = n === 0 ? 'Die Übung hat noch keine Einträge.'
@@ -271,6 +291,7 @@ async function loeschenFragen(uebung) {
     : `Auch alle ${n} Einträge werden endgültig gelöscht.`;
   rueckfrage(`„${uebung.name}“ löschen?`, folge, async () => {
     await db.uebungLoeschen(uebung.id);
+    if (pauseUebung === uebung.id) pause.beenden();
     state.bearbeiten = null;
     await uebungenLaden();
     renderUebungen();
@@ -297,17 +318,47 @@ const satzErfassen = sicher(async () => {
   const werte = werteLesen('weight', 'reps', 'entryError');
   if (!werte) return;
   speichertGerade = true;
+  pause.tonVorbereiten();
   try {
     // Immer größer als beim vorigen Satz, damit die Reihenfolge auch bei verstellter Uhr stimmt.
     const erstellt = Math.max(Date.now(), (state.saetze.at(-1)?.erstellt ?? 0) + 1);
     const satz = { id: crypto.randomUUID(), uebungId: state.uebungId, datum: tag(), ...werte, erstellt };
+    const bestwert = istBestwert(satz, await db.saetzeSeit(satz.uebungId));
     await db.satzSpeichern(satz);
+    // Beim Nachtragen früherer Tage gibt es keine Pause.
+    if (satz.datum === heute()) pauseStarten(satz.uebungId);
     document.activeElement?.blur();
     await datenLaden();
-    toast(`Gespeichert: ${satzText(satz)}`);
+    toast(`${bestwert ? 'Neuer Bestwert' : 'Gespeichert'}: ${satzText(satz)}`, bestwert);
   } finally {
     setTimeout(() => { speichertGerade = false; }, 500);
   }
+});
+
+/* ---------- Pause ---------- */
+
+const PAUSE = 120; // Sekunden, solange für die Übung nichts eingestellt ist
+let pauseUebung = null;
+
+function pauseStarten(uebungId) {
+  pauseUebung = uebungId;
+  pause.starten(state.uebungen.find(u => u.id === uebungId)?.pause ?? PAUSE, stand => {
+    $('timer').hidden = !stand;
+    if (!stand) return;
+    const { rest, vorbei } = stand;
+    $('timer').classList.toggle('vorbei', vorbei);
+    $('timerLess').hidden = $('timerMore').hidden = vorbei;
+    $('timerText').textContent = vorbei ? 'Pause vorbei' : `Pause ${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')}`;
+  });
+}
+
+// Ändert die laufende Pause und merkt sich die Länge für diese Übung.
+const pauseAnpassen = sicher(async sekunden => {
+  const alt = state.uebungen.find(u => u.id === pauseUebung)?.pause ?? PAUSE;
+  const neu = Math.min(600, Math.max(15, alt + sekunden));
+  if (neu === alt) return;
+  pause.verlaengern(neu - alt);
+  await uebungAendern(pauseUebung, { pause: neu });
 });
 
 function editDatum(wert) {
@@ -361,9 +412,33 @@ const zurueckkehren = sicher(async () => {
   if ((await navigator.serviceWorker?.getRegistration())?.waiting) return location.reload();
   state.datum = null;
   await datenLaden();
+  await erinnerungPruefen();
 });
 
 /* ---------- Sicherung ---------- */
+
+const TAG = 864e5;
+
+// Hinweis nach 30 Tagen ohne Sicherung. Wer noch nie gesichert hat, sieht ihn eine Woche nach dem ersten Satz.
+async function erinnerungPruefen() {
+  const [letzte, spaeter] = await Promise.all([db.einstellung('letzteSicherung'), db.einstellung('sicherungSpaeter')]);
+  const jetzt = Date.now();
+  const faellig = !(jetzt < spaeter) && (letzte ? jetzt - letzte > 30 * TAG : jetzt - await db.ersterSatz() > 7 * TAG);
+  $('remind').hidden = !faellig;
+  $('remindText').textContent = letzte
+    ? `Deine letzte Sicherung ist ${Math.floor((jetzt - letzte) / TAG)} Tage alt.`
+    : 'Du hast deine Daten noch nie gesichert. Ohne Sicherung sind sie weg, wenn das iPhone verloren geht.';
+}
+
+const sicherungMerken = sicher(async zeitpunkt => {
+  await db.einstellungSpeichern('letzteSicherung', zeitpunkt);
+  await erinnerungPruefen();
+});
+
+const sicherungVerschieben = sicher(async () => {
+  await db.einstellungSpeichern('sicherungSpaeter', Date.now() + 7 * TAG);
+  await erinnerungPruefen();
+});
 
 const anzahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
 const umfang = d => `${anzahl(d.uebungen.length, 'Übung', 'Übungen')} und ${anzahl(d.saetze.length, 'Satz', 'Sätze')}`;
@@ -387,6 +462,7 @@ async function sicherungSpeichern() {
     try {
       await navigator.share({ files: [datei] });
       toast('Sicherung übergeben');
+      sicherungMerken(Date.now());
     } catch (e) {
       if (e.name !== 'AbortError') $('bError').textContent = 'Das Teilen hat nicht geklappt. Bitte versuche es noch einmal.';
     }
@@ -395,6 +471,7 @@ async function sicherungSpeichern() {
   const url = URL.createObjectURL(datei);
   el('a', { href: url, download: datei.name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+  sicherungMerken(Date.now());
 }
 
 const sicherungEinlesen = sicher(async datei => {
@@ -409,6 +486,9 @@ const sicherungEinlesen = sicher(async datei => {
   }
   const ersetzen = async () => {
     await db.allesErsetzen(neu);
+    pause.beenden();
+    // Die Datei selbst ist jetzt die jüngste bekannte Sicherung.
+    await sicherungMerken(neu.zeitpunkt ?? Date.now());
     state.uebungId = neu.letzteUebung;
     state.datum = state.gewaehlt = state.bearbeiten = null;
     await uebungenLaden();
@@ -425,6 +505,18 @@ const sicherungEinlesen = sicher(async datei => {
 
 /* ---------- Bedienung ---------- */
 
+$('note').onclick = () => {
+  $('nTitle').textContent = `Notiz zu ${aktuelle().name}`;
+  $('noteText').value = aktuelle().notiz ?? '';
+  $('nError').textContent = '';
+  $('noteDialog').showModal();
+};
+$('noteForm').onsubmit = e => { e.preventDefault(); notizSichern(); };
+$('timerLess').onclick = () => pauseAnpassen(-15);
+$('timerMore').onclick = () => pauseAnpassen(15);
+$('timerStop').onclick = () => pause.beenden();
+$('remindNow').onclick = () => sicherungOeffnen();
+$('remindLater').onclick = sicherungVerschieben;
 $('openBackup').onclick = $('firstBackup').onclick = sicherungOeffnen;
 $('bSave').onclick = sicherungSpeichern;
 $('bLoad').onclick = () => $('bFile').click();
@@ -519,4 +611,5 @@ sicher(async () => {
   await uebungenLaden();
   render();
   await datenLaden();
+  await erinnerungPruefen();
 })();

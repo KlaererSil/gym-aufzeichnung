@@ -100,6 +100,10 @@ export const letzterTag = (uebungId, vorDatum) =>
     return (await result(t.objectStore('saetze').index('uebungDatum').openKeyCursor(bereich, 'prev')))?.key[1];
   });
 
+// Zeitpunkt des zuerst gespeicherten Satzes, ohne Sätze Infinity.
+export const ersterSatz = async () =>
+  (await tx('saetze', 'readonly', t => result(t.objectStore('saetze').getAll()))).reduce((m, s) => Math.min(m, s.erstellt), Infinity);
+
 export const satzSpeichern = satz =>
   tx('saetze', 'readwrite', t => { t.objectStore('saetze').put(satz); });
 
