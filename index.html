@@ -53,14 +53,18 @@
     <ul id="prev" class="sets"></ul>
   </section>
   <section id="history" hidden>
+    <button class="link" id="back">‹ Alle Übungen</button>
     <div class="seg" id="ranges" role="group" aria-label="Zeitraum">
       <button data-monate="1">1 Monat</button><button data-monate="6">6 Monate</button><button data-monate="12">1 Jahr</button><button data-monate="0">Alles</button>
     </div>
+    <ul id="overview"></ul>
+    <div id="detail">
     <div id="read" aria-live="polite"><b id="readValue"></b><span id="readDay" class="mute"></span></div>
     <svg id="chart" tabindex="0" role="img" aria-label="Höchstes Gewicht pro Trainingstag und zugehörige Wiederholungen. Alle Werte stehen in der Liste darunter."></svg>
     <p id="noData" class="mute" hidden></p>
     <h2 id="daysTitle" class="sub">Trainingstage</h2>
     <ul id="days" class="sets"></ul>
+    </div>
   </section>
   <p id="error" class="err" role="alert"></p>
 </main>

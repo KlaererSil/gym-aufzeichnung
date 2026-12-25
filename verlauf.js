@@ -19,6 +19,26 @@ export function istBestwert(satz, bisher) {
   return satz.gewicht > gewicht || (satz.gewicht === gewicht && satz.wiederholungen > wiederholungen);
 }
 
+// Vergleicht den ersten mit dem letzten Trainingstag im Zeitraum: zuerst das Gewicht,
+// bei gleichem Gewicht die Wiederholungen. Ohne zweiten Trainingstag gibt es nichts zu vergleichen.
+export function steigerung(punkte) {
+  if (punkte.length < 2) return null;
+  const a = punkte[0], b = punkte.at(-1);
+  const wert = a.gewicht === b.gewicht ? 'wiederholungen' : 'gewicht';
+  // Runden entfernt Rechenreste wie 0,30000000000000004.
+  return { wert, differenz: Math.round((b[wert] - a[wert]) * 100) / 100 };
+}
+
+// Kleine Linie ohne Achsen. Zeigt das Gewicht oder, wenn es immer gleich ist, die Wiederholungen.
+export function miniLinie(punkte) {
+  const wert = punkte.every(p => p.gewicht === punkte[0].gewicht) ? 'wiederholungen' : 'gewicht';
+  const zeiten = punkte.map(p => zeitpunkt(p.datum)), werte = punkte.map(p => p[wert]);
+  const min = Math.min(...werte), max = Math.max(...werte), start = zeiten[0], dauer = zeiten.at(-1) - start;
+  const ecken = punkte.map((p, i) =>
+    `${(zeiten[i] - start) / dauer * 100},${max === min ? 20 : 37 - (werte[i] - min) / (max - min) * 34}`);
+  return `<svg class="mini" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><polyline points="${ecken.join(' ')}" fill="none" stroke="var(--${wert === 'gewicht' ? 'l1' : 'l2'})" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
 const HOEHE = 300, TAG = 864e5;
 
 // Zeichnet Gewicht und Wiederholungen untereinander mit gemeinsamer Zeitachse.
