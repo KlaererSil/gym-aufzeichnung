@@ -76,6 +76,21 @@ export const uebungLoeschen = id =>
 export const anzahlSaetze = id =>
   tx('saetze', 'readonly', t => result(t.objectStore('saetze').index('uebungDatum').count(uebungSaetze(id))));
 
+// Sätze einer Übung an einem Tag, in der Reihenfolge des Speicherns.
+export const saetzeAm = async (uebungId, datum) =>
+  (await tx('saetze', 'readonly', t => result(t.objectStore('saetze').index('uebungDatum').getAll([uebungId, datum]))))
+    .sort((a, b) => a.erstellt - b.erstellt);
+
+// Letzter Trainingstag der Übung vor dem angegebenen Datum, sonst undefined.
+export const letzterTag = (uebungId, vorDatum) =>
+  tx('saetze', 'readonly', async t => {
+    const bereich = IDBKeyRange.bound([uebungId], [uebungId, vorDatum], false, true);
+    return (await result(t.objectStore('saetze').index('uebungDatum').openKeyCursor(bereich, 'prev')))?.key[1];
+  });
+
+export const satzSpeichern = satz =>
+  tx('saetze', 'readwrite', t => { t.objectStore('saetze').put(satz); });
+
 export const einstellung = async schluessel =>
   (await tx('einstellungen', 'readonly', t => result(t.objectStore('einstellungen').get(schluessel))))?.wert;
 

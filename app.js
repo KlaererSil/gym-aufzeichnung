@@ -1,13 +1,17 @@
 import * as db from './db.js';
+import { heute, tagKurz, tagLang, kg, satzText, gewichtLesen, wiederholungenLesen } from './format.js';
 
 const $ = id => document.getElementById(id);
 
 const state = {
   uebungen: [],     // in der selbst gewählten Reihenfolge
   uebungId: null,   // ausgewählte Übung
+  datum: null,      // geänderter Trainingstag, null bedeutet heute
+  saetze: [],       // Sätze der Übung am gewählten Tag
   bearbeiten: null, // Übung, deren Name gerade geändert wird
 };
 
+const tag = () => state.datum ?? heute();
 const aktuelle = () => state.uebungen.find(u => u.id === state.uebungId);
 
 function el(tag, props = {}, ...children) {
@@ -43,6 +47,36 @@ function render() {
   $('pick').hidden = $('log').hidden = !u;
   $('title').hidden = $('empty').hidden = !!u;
   $('name').textContent = u?.name ?? '';
+}
+
+// Lädt den gewählten Tag der Übung und füllt die Felder für den nächsten Satz aus.
+async function erfassungLaden() {
+  const uebungId = state.uebungId, datum = tag();
+  if (!uebungId) return;
+  const [saetze, letzter] = await Promise.all([db.saetzeAm(uebungId, datum), db.letzterTag(uebungId, datum)]);
+  const frueher = letzter ? await db.saetzeAm(uebungId, letzter) : [];
+  // Inzwischen wurde Übung oder Tag gewechselt, dann ist dieses Ergebnis veraltet.
+  if (uebungId !== state.uebungId || datum !== tag()) return;
+  state.saetze = saetze;
+
+  // Satz n vom letzten Training, sonst der vorige Satz von diesem Tag, sonst 0.
+  const passend = frueher[saetze.length], vorlage = passend ?? saetze.at(-1);
+  $('weight').value = vorlage ? kg(vorlage.gewicht) : '0';
+  $('reps').value = vorlage ? vorlage.wiederholungen : '0';
+  $('entryError').textContent = '';
+
+  const istHeute = datum === heute();
+  $('date').value = datum;
+  $('date').max = heute();
+  $('dateText').textContent = istHeute ? `Heute, ${tagKurz(datum)}` : tagLang(datum);
+  $('dateBox').classList.toggle('other', !istHeute);
+  $('nth').textContent = `Satz ${saetze.length + 1}`;
+  $('last').textContent = !letzter ? 'Noch kein früheres Training'
+    : passend ? `Letztes Mal: ${satzText(passend)} (${tagKurz(letzter)})`
+    : `Letztes Mal ${frueher.length} ${frueher.length === 1 ? 'Satz' : 'Sätze'} (${tagKurz(letzter)})`;
+  $('dayTitle').textContent = !saetze.length ? '' : istHeute ? 'Heute' : tagLang(datum);
+  $('day').replaceChildren(...saetze.map((s, i) =>
+    el('li', {}, el('span', { textContent: `Satz ${i + 1}` }), el('b', { textContent: satzText(s) }))));
 }
 
 function renderUebungen() {
@@ -98,6 +132,7 @@ const auswaehlen = sicher(async id => {
   await db.einstellungSpeichern('letzteUebung', id);
   state.uebungId = id;
   render();
+  await erfassungLaden();
   $('exercises').close();
 });
 
@@ -150,12 +185,62 @@ async function loeschenFragen(uebung) {
     await uebungenLaden();
     renderUebungen();
     render();
+    await erfassungLaden();
     toast('Übung gelöscht');
   });
   $('confirm').showModal();
 }
 
+/* ---------- Sätze ---------- */
+
+let speichertGerade = false;
+
+const satzErfassen = sicher(async () => {
+  if (speichertGerade) return; // Ein doppelter Tap soll keinen zweiten Satz anlegen.
+  const gewicht = gewichtLesen($('weight').value), wiederholungen = wiederholungenLesen($('reps').value);
+  $('entryError').textContent = gewicht === null ? 'Gewicht bitte als Zahl eingeben, zum Beispiel 22,5.'
+    : wiederholungen === null ? 'Bitte mindestens 1 Wiederholung eingeben.' : '';
+  if (gewicht === null || wiederholungen === null) return;
+  speichertGerade = true;
+  try {
+    // Immer größer als beim vorigen Satz, damit die Reihenfolge auch bei verstellter Uhr stimmt.
+    const erstellt = Math.max(Date.now(), (state.saetze.at(-1)?.erstellt ?? 0) + 1);
+    const satz = { id: crypto.randomUUID(), uebungId: state.uebungId, datum: tag(), gewicht, wiederholungen, erstellt };
+    await db.satzSpeichern(satz);
+    document.activeElement?.blur();
+    await erfassungLaden();
+    toast(`Gespeichert: ${satzText(satz)}`);
+  } finally {
+    setTimeout(() => { speichertGerade = false; }, 500);
+  }
+});
+
+const datumWaehlen = sicher(async wert => {
+  state.datum = !wert || wert >= heute() ? null : wert;
+  await erfassungLaden();
+});
+
+// iOS hält die App oft lange im Hintergrund, statt sie neu zu starten. Damit kein Satz am
+// falschen Tag landet, zählt die Rückkehr nach einer Stunde oder an einem neuen Tag als Neustart.
+let verlassen = null;
+const zurueckkehren = sicher(async () => {
+  if (document.hidden) { verlassen = { zeit: Date.now(), tag: heute() }; return; }
+  if (!verlassen) return;
+  const neu = verlassen.tag !== heute() || Date.now() - verlassen.zeit > 3600000;
+  verlassen = null;
+  if (!neu) return;
+  state.datum = null;
+  await erfassungLaden();
+});
+
 /* ---------- Bedienung ---------- */
+
+$('entry').onsubmit = e => { e.preventDefault(); satzErfassen(); };
+$('date').onchange = e => datumWaehlen(e.target.value);
+for (const id of ['weight', 'reps'])
+  $(id).onfocus = e => requestAnimationFrame(() => e.target.select()); // Antippen und direkt überschreiben
+document.addEventListener('visibilitychange', zurueckkehren);
+
 
 $('pick').onclick = uebungenOeffnen;
 $('first').onclick = () => { uebungenOeffnen(); $('newName').focus(); };
@@ -206,4 +291,5 @@ sicher(async () => {
   state.uebungId = await db.einstellung('letzteUebung') ?? null;
   await uebungenLaden();
   render();
+  await erfassungLaden();
 })();

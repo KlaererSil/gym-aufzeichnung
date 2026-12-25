@@ -1,5 +1,5 @@
 // Bei jeder Veröffentlichung erhöhen, sonst erhalten installierte Apps kein Update.
-const VERSION = '0.2.1';
+const VERSION = '0.3.0';
 
 // Alle Seiten unter klaerersil.github.io teilen sich einen Cache-Speicher.
 // Deshalb nur Caches mit diesem Präfix anfassen, niemals fremde.
@@ -10,6 +10,7 @@ const FILES = [
   'app.css',
   'app.js',
   'db.js',
+  'format.js',
   'manifest.webmanifest',
   'icons/icon-180.png',
   'icons/icon-192.png',

@@ -27,7 +27,21 @@
     <button class="big" id="first">Übung anlegen</button>
   </section>
   <section id="log" hidden>
-    <p class="mute">Hier erfasst du ab Schritt 3 deine Sätze. Tippe oben auf den Namen, um die Übung zu wechseln.</p>
+    <form id="entry" novalidate>
+      <div class="row">
+        <strong id="nth"></strong>
+        <label class="date" id="dateBox"><span id="dateText"></span><input type="date" id="date" aria-label="Datum"></label>
+      </div>
+      <p id="last" class="mute"></p>
+      <div class="values">
+        <label><input id="weight" inputmode="decimal" autocomplete="off">kg</label>
+        <label><input id="reps" inputmode="numeric" autocomplete="off">Wiederholungen</label>
+      </div>
+      <p id="entryError" class="err" role="alert"></p>
+      <button class="big" id="save">Satz speichern</button>
+    </form>
+    <h2 id="dayTitle" class="sub"></h2>
+    <ul id="day"></ul>
   </section>
   <p id="error" class="err" role="alert"></p>
 </main>
