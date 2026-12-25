@@ -16,8 +16,12 @@ export function tonVorbereiten() {
   } catch { audio = null; }
 }
 
-function ton() {
-  if (audio?.state !== 'running') return;
+// iOS hält den Ton nach einer Weile Stille an. Dann erst wieder starten, aber nicht zu spät klingeln.
+async function ton() {
+  if (!audio) return;
+  const frist = Date.now() + 3000;
+  if (audio.state !== 'running') await audio.resume().catch(() => {});
+  if (audio.state !== 'running' || Date.now() > frist) return;
   for (const [versatz, hoehe] of [[0, 880], [0.25, 880], [0.5, 1175]]) {
     const start = audio.currentTime + versatz, klang = audio.createOscillator(), laut = audio.createGain();
     klang.frequency.value = hoehe;
@@ -77,6 +81,11 @@ export function beenden() {
   wachLoesen();
   anzeigen(null);
 }
+
+// Jede Berührung während der Pause gibt dem Ton eine neue Chance, falls iOS ihn angehalten hat.
+document.addEventListener('pointerup', () => {
+  if (ende && audio && audio.state !== 'running') audio.resume().catch(() => {});
+});
 
 // iOS hebt die Bildschirmsperre beim Verlassen der App auf, deshalb bei Rückkehr neu anfordern.
 document.addEventListener('visibilitychange', () => {
