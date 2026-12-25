@@ -81,6 +81,10 @@ export const saetzeAm = async (uebungId, datum) =>
   (await tx('saetze', 'readonly', t => result(t.objectStore('saetze').index('uebungDatum').getAll([uebungId, datum]))))
     .sort((a, b) => a.erstellt - b.erstellt);
 
+// Alle Sätze einer Übung ab dem Datum, ohne Datum die gesamte Historie.
+export const saetzeSeit = (uebungId, von = '') =>
+  tx('saetze', 'readonly', t => result(t.objectStore('saetze').index('uebungDatum').getAll(IDBKeyRange.bound([uebungId, von], [uebungId, []]))));
+
 // Letzter Trainingstag der Übung vor dem angegebenen Datum, sonst undefined.
 export const letzterTag = (uebungId, vorDatum) =>
   tx('saetze', 'readonly', async t => {

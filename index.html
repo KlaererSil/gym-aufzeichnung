@@ -41,10 +41,24 @@
       <button class="big" id="save">Satz speichern</button>
     </form>
     <h2 id="dayTitle" class="sub"></h2>
-    <ul id="day"></ul>
+    <ul id="day" class="sets"></ul>
+  </section>
+  <section id="history" hidden>
+    <div class="seg" id="ranges" role="group" aria-label="Zeitraum">
+      <button data-monate="1">1 Monat</button><button data-monate="6">6 Monate</button><button data-monate="12">1 Jahr</button><button data-monate="0">Alles</button>
+    </div>
+    <div id="read" aria-live="polite"><b id="readValue"></b><span id="readDay" class="mute"></span></div>
+    <svg id="chart" tabindex="0" role="img" aria-label="Höchstes Gewicht pro Trainingstag und zugehörige Wiederholungen. Alle Werte stehen in der Liste darunter."></svg>
+    <p id="noData" class="mute" hidden></p>
+    <h2 id="daysTitle" class="sub">Trainingstage</h2>
+    <ul id="days" class="sets"></ul>
   </section>
   <p id="error" class="err" role="alert"></p>
 </main>
+<nav id="tabs" hidden>
+  <button data-tab="log"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M7 6v12M17 6v12M3.5 9v6M20.5 9v6M7 12h10"/></svg>Erfassen</button>
+  <button data-tab="history"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18l6-6 4 3 8-9"/></svg>Verlauf</button>
+</nav>
 <dialog id="exercises" aria-labelledby="exTitle">
   <div class="row"><h2 id="exTitle">Übungen</h2><button class="link" data-close>Fertig</button></div>
   <ul id="exList"></ul>
@@ -54,6 +68,12 @@
     <button>Anlegen</button>
   </form>
   <p class="mute version">Version <span id="version">–</span></p>
+</dialog>
+<dialog id="dayDialog" aria-labelledby="ddTitle">
+  <div class="row"><h2 id="ddTitle"></h2><button class="link" data-close>Fertig</button></div>
+  <p class="mute">Zum Bearbeiten einen Satz antippen</p>
+  <ul id="ddList" class="sets"></ul>
+  <p id="ddError" class="err" role="alert"></p>
 </dialog>
 <dialog id="edit" aria-labelledby="edTitle">
   <div class="row"><h2 id="edTitle">Satz bearbeiten</h2><button class="link" data-close>Abbrechen</button></div>

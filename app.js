@@ -1,5 +1,6 @@
 import * as db from './db.js';
-import { heute, tagKurz, tagLang, kg, satzText, gewichtLesen, wiederholungenLesen } from './format.js';
+import { heute, tagKurz, tagLang, vorMonaten, kg, satzText, gewichtLesen, wiederholungenLesen } from './format.js';
+import { besteJeTag, zeichnen } from './verlauf.js';
 
 const $ = id => document.getElementById(id);
 
@@ -8,6 +9,10 @@ const state = {
   uebungId: null,   // ausgewählte Übung
   datum: null,      // geänderter Trainingstag, null bedeutet heute
   saetze: [],       // Sätze der Übung am gewählten Tag
+  ansicht: 'log',   // 'log' (Erfassen) oder 'history' (Verlauf)
+  monate: 6,        // Zeitraum im Verlauf, 0 bedeutet alles
+  punkte: [],       // bester Satz je Trainingstag im Zeitraum
+  gewaehlt: null,   // im Diagramm gewählter Trainingstag
   bearbeiten: null, // Übung, deren Name gerade geändert wird
 };
 
@@ -36,7 +41,7 @@ const sicher = work => async (...args) => {
     console.error(e);
     const text = 'Das hat nicht geklappt, es wurde nichts gespeichert. Schließe die App und öffne sie neu.';
     if ($('confirm').open) $('confirm').close();
-    ($('edit').open ? $('edError') : $('exercises').open ? $('exError') : $('error')).textContent = text;
+    ($('edit').open ? $('edError') : $('dayDialog').open ? $('ddError') : $('exercises').open ? $('exError') : $('error')).textContent = text;
   }
 };
 
@@ -54,9 +59,26 @@ function rueckfrage(titel, text, loeschen) {
 
 function render() {
   const u = aktuelle();
-  $('pick').hidden = $('log').hidden = !u;
+  $('pick').hidden = $('tabs').hidden = !u;
+  $('log').hidden = !u || state.ansicht !== 'log';
+  $('history').hidden = !u || state.ansicht !== 'history';
+  for (const b of $('tabs').children) {
+    if (b.dataset.tab === state.ansicht) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  }
   $('title').hidden = $('empty').hidden = !!u;
   $('name').textContent = u?.name ?? '';
+}
+
+const satzZeilen = saetze => saetze.map((s, i) =>
+  el('li', {}, el('button', { className: 'item', onclick: () => satzOeffnen(s) },
+    el('span', { textContent: `Satz ${i + 1}` }), el('b', { textContent: satzText(s) }))));
+
+// Bringt nach jeder Änderung alles Sichtbare auf den Stand der Datenbank.
+async function datenLaden() {
+  await erfassungLaden();
+  if (state.ansicht === 'history') await verlaufLaden();
+  if ($('dayDialog').open) await tagLaden($('dayDialog').dataset.datum);
 }
 
 // Lädt den gewählten Tag der Übung und füllt die Felder für den nächsten Satz aus.
@@ -85,10 +107,66 @@ async function erfassungLaden() {
     : passend ? `Letztes Mal: ${satzText(passend)} (${tagKurz(letzter)})`
     : `Letztes Mal ${frueher.length} ${frueher.length === 1 ? 'Satz' : 'Sätze'} (${tagKurz(letzter)})`;
   $('dayTitle').textContent = !saetze.length ? '' : istHeute ? 'Heute' : tagLang(datum);
-  $('day').replaceChildren(...saetze.map((s, i) =>
-    el('li', {}, el('button', { className: 'item', onclick: () => satzOeffnen(s) },
-      el('span', { textContent: `Satz ${i + 1}` }), el('b', { textContent: satzText(s) })))));
+  $('day').replaceChildren(...satzZeilen(saetze));
 }
+
+/* ---------- Verlauf ---------- */
+
+let naechsterTag = null; // findet zu einer Stelle im Diagramm den Trainingstag
+
+async function verlaufLaden() {
+  const uebungId = state.uebungId, monate = state.monate;
+  if (!uebungId) return;
+  const von = monate ? vorMonaten(heute(), monate) : '';
+  const saetze = await db.saetzeSeit(uebungId, von);
+  if (uebungId !== state.uebungId || monate !== state.monate) return;
+  const punkte = state.punkte = besteJeTag(saetze);
+  if (!punkte.some(p => p.datum === state.gewaehlt)) state.gewaehlt = punkte.at(-1)?.datum ?? null;
+
+  for (const b of $('ranges').children) b.setAttribute('aria-pressed', Number(b.dataset.monate) === monate);
+  $('read').hidden = $('daysTitle').hidden = !punkte.length;
+  $('chart').style.display = punkte.length ? '' : 'none';
+  $('noData').hidden = !!punkte.length;
+  $('noData').textContent = monate ? 'Keine Einträge in diesem Zeitraum.' : 'Noch keine Einträge für diese Übung.';
+  $('days').replaceChildren(...punkte.toReversed().map(p =>
+    el('li', {}, el('button', { className: 'item', onclick: () => tagOeffnen(p.datum) },
+      el('span', { textContent: tagLang(p.datum) }), el('b', { textContent: satzText(p) })))));
+  diagramm();
+}
+
+function diagramm() {
+  const p = state.punkte.find(p => p.datum === state.gewaehlt);
+  $('readValue').textContent = p ? satzText(p) : '';
+  $('readDay').textContent = p ? `${tagLang(p.datum)}, höchstes Gewicht des Tages` : '';
+  naechsterTag = zeichnen($('chart'), state.punkte, state.gewaehlt, state.monate ? vorMonaten(heute(), state.monate) : '');
+}
+
+function punktWaehlen(datum) {
+  if (!datum || datum === state.gewaehlt) return;
+  state.gewaehlt = datum;
+  diagramm();
+}
+
+async function tagLaden(datum) {
+  const saetze = await db.saetzeAm(state.uebungId, datum);
+  if (!saetze.length) return $('dayDialog').close();
+  $('ddTitle').textContent = tagLang(datum);
+  $('ddError').textContent = '';
+  $('ddList').replaceChildren(...satzZeilen(saetze));
+}
+
+const tagOeffnen = sicher(async datum => {
+  $('dayDialog').dataset.datum = datum;
+  await tagLaden(datum);
+  $('dayDialog').showModal();
+});
+
+const ansichtWechseln = sicher(async ansicht => {
+  state.ansicht = ansicht;
+  render();
+  scrollTo(0, 0);
+  await datenLaden();
+});
 
 function renderUebungen() {
   $('exError').textContent = '';
@@ -143,7 +221,7 @@ const auswaehlen = sicher(async id => {
   await db.einstellungSpeichern('letzteUebung', id);
   state.uebungId = id;
   render();
-  await erfassungLaden();
+  await datenLaden();
   $('exercises').close();
 });
 
@@ -194,7 +272,7 @@ async function loeschenFragen(uebung) {
     await uebungenLaden();
     renderUebungen();
     render();
-    await erfassungLaden();
+    await datenLaden();
     toast('Übung gelöscht');
   });
 }
@@ -222,7 +300,7 @@ const satzErfassen = sicher(async () => {
     const satz = { id: crypto.randomUUID(), uebungId: state.uebungId, datum: tag(), ...werte, erstellt };
     await db.satzSpeichern(satz);
     document.activeElement?.blur();
-    await erfassungLaden();
+    await datenLaden();
     toast(`Gespeichert: ${satzText(satz)}`);
   } finally {
     setTimeout(() => { speichertGerade = false; }, 500);
@@ -247,7 +325,7 @@ function satzOeffnen(satz) {
     `${satzText(satz)} vom ${tagLang(satz.datum)} wird endgültig gelöscht.`, async () => {
       await db.satzLoeschen(satz.id);
       $('edit').close();
-      await erfassungLaden();
+      await datenLaden();
       toast('Satz gelöscht');
     });
   $('edit').showModal();
@@ -258,13 +336,13 @@ const satzAendern = sicher(async satz => {
   if (!werte) return;
   await db.satzSpeichern({ ...satz, ...werte, datum: $('edDate').value });
   $('edit').close();
-  await erfassungLaden();
+  await datenLaden();
   toast('Satz geändert');
 });
 
 const datumWaehlen = sicher(async wert => {
   state.datum = !wert || wert >= heute() ? null : wert;
-  await erfassungLaden();
+  await datenLaden();
 });
 
 // iOS hält die App oft lange im Hintergrund, statt sie neu zu starten. Damit kein Satz am
@@ -277,12 +355,23 @@ const zurueckkehren = sicher(async () => {
   verlassen = null;
   if (!neu) return;
   state.datum = null;
-  await erfassungLaden();
+  await datenLaden();
 });
 
 /* ---------- Bedienung ---------- */
 
 $('entry').onsubmit = e => { e.preventDefault(); satzErfassen(); };
+for (const b of $('tabs').children) b.onclick = () => ansichtWechseln(b.dataset.tab);
+for (const b of $('ranges').children) b.onclick = sicher(() => { state.monate = Number(b.dataset.monate); return verlaufLaden(); });
+const zeigen = e => punktWaehlen(naechsterTag?.(e.clientX - $('chart').getBoundingClientRect().left));
+$('chart').onpointerdown = zeigen;
+$('chart').onpointermove = e => { if (e.pointerType !== 'mouse' || e.buttons) zeigen(e); };
+$('chart').onmousedown = e => e.preventDefault(); // kein Fokusrahmen beim Antippen
+$('chart').onkeydown = e => {
+  const schritt = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (schritt) punktWaehlen(state.punkte[state.punkte.findIndex(p => p.datum === state.gewaehlt) + schritt]?.datum);
+};
+new ResizeObserver(() => { if (state.ansicht === 'history') diagramm(); }).observe($('history'));
 $('date').onchange = e => datumWaehlen(e.target.value);
 $('edDate').onchange = e => editDatum(e.target.value);
 for (const id of ['weight', 'reps', 'edWeight', 'edReps'])
@@ -339,5 +428,5 @@ sicher(async () => {
   state.uebungId = await db.einstellung('letzteUebung') ?? null;
   await uebungenLaden();
   render();
-  await erfassungLaden();
+  await datenLaden();
 })();
