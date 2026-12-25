@@ -10,6 +10,7 @@ const state = {
   uebungen: [],     // in der selbst gewählten Reihenfolge
   uebungId: null,   // ausgewählte Übung
   datum: null,      // geänderter Trainingstag, null bedeutet heute
+  getippt: null,    // Übung und Tag, für die ungespeicherte Werte in den Feldern stehen
   saetze: [],       // Sätze der Übung am gewählten Tag
   ansicht: 'log',   // 'log' (Erfassen) oder 'history' (Verlauf)
   detail: false,    // im Verlauf: eine Übung statt der Übersicht
@@ -107,9 +108,13 @@ async function erfassungLaden() {
 
   // Satz n vom letzten Training, sonst der vorige Satz von diesem Tag, sonst 0.
   const passend = frueher[saetze.length], vorlage = passend ?? saetze.at(-1);
-  $('weight').value = vorlage ? kg(vorlage.gewicht) : '0';
-  $('reps').value = vorlage ? vorlage.wiederholungen : '0';
-  $('entryError').textContent = '';
+  // Selbst getippte Werte bleiben stehen, wenn nur ein anderer Satz geändert oder gelöscht wurde.
+  if (state.getippt !== `${uebungId} ${datum}`) {
+    state.getippt = null;
+    $('weight').value = vorlage ? kg(vorlage.gewicht) : '0';
+    $('reps').value = vorlage ? vorlage.wiederholungen : '0';
+    $('entryError').textContent = '';
+  }
 
   const istHeute = datum === heute();
   $('date').value = datum;
@@ -375,6 +380,7 @@ const satzErfassen = sicher(async () => {
     const satz = { id: crypto.randomUUID(), uebungId: state.uebungId, datum: tag(), ...werte, erstellt };
     const bestwert = istBestwert(satz, await db.saetzeSeit(satz.uebungId));
     await db.satzSpeichern(satz);
+    state.getippt = null;
     // Beim Nachtragen früherer Tage gibt es keine Pause.
     if (satz.datum === heute()) pauseStarten(satz.uebungId);
     document.activeElement?.blur();
@@ -540,7 +546,7 @@ const sicherungEinlesen = sicher(async datei => {
     // Die Datei selbst ist jetzt die jüngste bekannte Sicherung.
     await sicherungMerken(neu.zeitpunkt ?? Date.now());
     state.uebungId = neu.letzteUebung;
-    state.datum = state.gewaehlt = state.bearbeiten = null;
+    state.datum = state.gewaehlt = state.bearbeiten = state.getippt = null;
     await uebungenLaden();
     render();
     await datenLaden();
@@ -576,6 +582,7 @@ $('bFile').onchange = e => {
   if (datei) sicherungEinlesen(datei);
 };
 
+$('entry').oninput = e => { if (e.target !== $('date')) state.getippt = `${state.uebungId} ${tag()}`; };
 $('entry').onsubmit = e => { e.preventDefault(); satzErfassen(); };
 for (const b of $('tabs').children) b.onclick = () => ansichtWechseln(b.dataset.tab);
 for (const b of $('ranges').children) b.onclick = sicher(() => { state.monate = Number(b.dataset.monate); return state.detail ? verlaufLaden() : uebersichtLaden(); });
