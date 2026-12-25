@@ -39,6 +39,8 @@ h2 { margin: 0; font-size: 21px; }
 
 .mute { color: var(--mute); font-size: 15px; }
 .note { padding: 12px 14px; background: var(--soft); border-radius: 14px; font-size: 15px; }
+.note.row { margin: 4px 0 12px; padding: 4px 8px 4px 14px; }
+.note .link { font-weight: 650; }
 .err { margin: 8px 0 0; color: var(--red); font-size: 15px; }
 .err:empty { display: none; }
 .big { width: 100%; min-height: 58px; border-radius: 18px; background: var(--blue); color: var(--on); font-size: 19px; font-weight: 700; }

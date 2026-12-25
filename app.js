@@ -449,7 +449,7 @@ new ResizeObserver(() => { if (state.ansicht === 'history') diagramm(); }).obser
 $('date').onchange = e => datumWaehlen(e.target.value);
 $('edDate').onchange = e => editDatum(e.target.value);
 for (const id of ['weight', 'reps', 'edWeight', 'edReps'])
-  $(id).onfocus = e => requestAnimationFrame(() => e.target.select()); // Antippen und direkt überschreiben
+  $(id).onfocus = e => requestAnimationFrame(() => { if (document.activeElement === e.target) e.target.select(); }); // Antippen und direkt überschreiben
 document.addEventListener('visibilitychange', zurueckkehren);
 
 
@@ -470,16 +470,28 @@ view?.addEventListener('scroll', tastatur);
 
 /* ---------- Offline-Betrieb und Updates ---------- */
 
+// Schaltet auf eine fertig geladene Version um. Die Daten bleiben dabei unberührt.
+function umschalten(worker) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+  worker.postMessage('aktivieren');
+}
+
+function updateAnbieten(reg) {
+  if (!reg.waiting || !navigator.serviceWorker.controller) return;
+  $('update').hidden = false;
+  $('updateNow').onclick = () => {
+    $('updateNow').disabled = true;
+    // Der Worker kann inzwischen schon umgeschaltet haben, dann genügt neu laden.
+    if (reg.waiting) umschalten(reg.waiting); else location.reload();
+  };
+}
+
 async function offline() {
   if (!('serviceWorker' in navigator)) return;
   // Liegt beim Start schon eine geladene neue Version bereit, sofort auf sie wechseln.
   // Allein darauf zu warten, dass iOS die alte Seite ganz beendet, ist unzuverlässig.
   const bereit = (await navigator.serviceWorker.getRegistration())?.waiting;
-  if (bereit) {
-    navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
-    bereit.postMessage('aktivieren');
-    return;
-  }
+  if (bereit) return umschalten(bereit);
   navigator.serviceWorker.ready.then(({ active }) => {
     const channel = new MessageChannel();
     channel.port1.onmessage = e => { $('version').textContent = e.data; };
@@ -487,6 +499,10 @@ async function offline() {
   });
   // updateViaCache: sw.js immer frisch prüfen, sonst kämen Updates verspätet an.
   const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+  const beobachten = worker => worker?.addEventListener('statechange', () => updateAnbieten(reg));
+  beobachten(reg.installing);
+  reg.addEventListener('updatefound', () => beobachten(reg.installing));
+  updateAnbieten(reg);
   // iOS lässt die App oft im Hintergrund weiterlaufen, deshalb auch beim Zurückkehren prüfen.
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) reg.update().catch(() => {});
