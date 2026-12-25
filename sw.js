@@ -1,5 +1,5 @@
 // Bei jeder Veröffentlichung erhöhen, sonst erhalten installierte Apps kein Update.
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 
 // Alle Seiten unter klaerersil.github.io teilen sich einen Cache-Speicher.
 // Deshalb nur Caches mit diesem Präfix anfassen, niemals fremde.
@@ -9,6 +9,7 @@ const FILES = [
   './',
   'app.css',
   'app.js',
+  'db.js',
   'manifest.webmanifest',
   'icons/icon-180.png',
   'icons/icon-192.png',
@@ -16,7 +17,7 @@ const FILES = [
 ];
 
 self.addEventListener('install', e => {
-  // Kein skipWaiting: Die neue Version gilt erst ab dem nächsten Start der App.
+  // Kein skipWaiting: Die neue Version gilt erst ab dem nächsten Start, siehe offline() in app.js.
   e.waitUntil(caches.open(CACHE).then(c =>
     c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));
 });
@@ -41,4 +42,5 @@ self.addEventListener('fetch', e => {
 
 self.addEventListener('message', e => {
   if (e.data === 'version') e.ports[0].postMessage(VERSION);
+  if (e.data === 'aktivieren') self.skipWaiting();
 });

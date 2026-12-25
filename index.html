@@ -13,16 +13,40 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header><h1>Gym Aufzeichnung</h1></header>
+<header>
+  <button id="pick" aria-haspopup="dialog" hidden>
+    <span id="name"></span>
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7l5 5 5-5"/></svg>
+  </button>
+  <h1 id="title" hidden>Gym Aufzeichnung</h1>
+</header>
 <main>
-  <p>Schritt 1 von 6: Das Grundgerüst steht. Hier siehst du, ob Icon und Offline-Betrieb funktionieren.</p>
-  <ul id="status">
-    <li><span>Vom Home-Bildschirm geöffnet</span><b id="standalone">Nein</b></li>
-    <li><span>Offline nutzbar</span><b id="offline">Wird geprüft</b></li>
-    <li><span>Version</span><b id="version">–</b></li>
-  </ul>
-  <p id="hint">Tippe in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Öffne die App danach nur noch über das Icon.</p>
+  <p id="safari" class="note" hidden>Du bist gerade im Browser. Öffne die App über das Icon „Gym“ auf dem Home-Bildschirm, denn dort liegen deine Daten.</p>
+  <section id="empty" hidden>
+    <p>Noch keine Übung vorhanden. Lege deine erste an, zum Beispiel Bankdrücken.</p>
+    <button class="big" id="first">Übung anlegen</button>
+  </section>
+  <section id="log" hidden>
+    <p class="mute">Hier erfasst du ab Schritt 3 deine Sätze. Tippe oben auf den Namen, um die Übung zu wechseln.</p>
+  </section>
+  <p id="error" class="err" role="alert"></p>
 </main>
+<dialog id="exercises" aria-labelledby="exTitle">
+  <div class="row"><h2 id="exTitle">Übungen</h2><button class="link" data-close>Fertig</button></div>
+  <ul id="exList"></ul>
+  <p id="exError" class="err" role="alert"></p>
+  <form id="exNew" class="inline">
+    <input id="newName" placeholder="Neue Übung" maxlength="40" autocomplete="off" enterkeyhint="done" aria-label="Name der neuen Übung">
+    <button>Anlegen</button>
+  </form>
+  <p class="mute version">Version <span id="version">–</span></p>
+</dialog>
+<dialog id="confirm" aria-labelledby="cTitle">
+  <h2 id="cTitle"></h2>
+  <p id="cText"></p>
+  <div class="pair"><button data-close>Behalten</button><button class="danger" id="cYes">Löschen</button></div>
+</dialog>
+<div id="toast" role="status"></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>
