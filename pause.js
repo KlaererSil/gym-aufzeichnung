@@ -6,32 +6,73 @@ let anzeigen = () => {};
 let audio = null;
 let wach = null;
 
-// Muss direkt beim Antippen laufen, sonst erlaubt iOS später keinen Ton.
+const warten = ms => new Promise(r => setTimeout(r, ms));
+
+// iOS kennt für Web-Apps nur zwei Arten: "ambient" lässt Musik weiterspielen, ist aber bei
+// Lautlos stumm. "playback" ist immer hörbar, unterbricht dafür andere Musik.
+let immerHoerbar = false;
+export const tonArt = wert => { immerHoerbar = wert; };
+const sitzung = art => { if (navigator.audioSession) navigator.audioSession.type = art; };
+
+// Muss direkt beim Antippen laufen, sonst erlaubt iOS später keinen Ton. Jede Pause bekommt eine
+// neue Audio-Verbindung, weil eine alte nach Unterbrechungen dauerhaft hängen bleiben kann.
 export function tonVorbereiten() {
+  audio?.close().catch(() => {});
+  audio = null;
   try {
-    // "ambient" lässt laufende Musik weiterspielen. Der Lautlos-Modus schaltet den Ton dann mit ab.
-    if (navigator.audioSession) navigator.audioSession.type = 'ambient';
-    audio ??= new AudioContext();
-    if (audio.state !== 'running') audio.resume().catch(() => {});
+    sitzung('ambient');
+    audio = new AudioContext();
+    audio.resume().catch(() => {});
+    // Ein unhörbar leiser Ton hält die Verbindung bis zum Pausenende wach.
+    const leise = audio.createOscillator(), pegel = audio.createGain();
+    leise.frequency.value = 30;
+    pegel.gain.value = 0.001;
+    leise.connect(pegel).connect(audio.destination);
+    leise.start();
   } catch { audio = null; }
 }
 
-// iOS hält den Ton nach einer Weile Stille an. Dann erst wieder starten, aber nicht zu spät klingeln.
+function tonFreigeben(verbindung) {
+  verbindung?.close().catch(() => {});
+  if (audio === verbindung) audio = null;
+}
+
+// Liefert true, wenn iOS den Ton angenommen hat.
 async function ton() {
-  if (!audio) return;
+  const verbindung = audio;
+  if (!verbindung) return false;
   const frist = Date.now() + 3000;
-  if (audio.state !== 'running') await audio.resume().catch(() => {});
-  if (audio.state !== 'running' || Date.now() > frist) return;
-  for (const [versatz, hoehe] of [[0, 880], [0.25, 880], [0.5, 1175]]) {
-    const start = audio.currentTime + versatz, klang = audio.createOscillator(), laut = audio.createGain();
-    klang.frequency.value = hoehe;
-    laut.gain.setValueAtTime(0.0001, start);
-    laut.gain.exponentialRampToValueAtTime(0.5, start + 0.02);
-    laut.gain.exponentialRampToValueAtTime(0.0001, start + 0.2);
-    klang.connect(laut).connect(audio.destination);
-    klang.start(start);
-    klang.stop(start + 0.22);
+  if (immerHoerbar) { sitzung('playback'); await warten(150); }
+  // resume() kann auf iOS endlos offen bleiben, deshalb nur kurz warten.
+  if (verbindung.state !== 'running') await Promise.race([verbindung.resume().catch(() => {}), warten(1000)]);
+  const spielt = verbindung.state === 'running' && Date.now() < frist;
+  if (spielt) {
+    for (const [versatz, hoehe] of [[0, 880], [0.3, 880], [0.6, 1175]]) {
+      const start = verbindung.currentTime + 0.05 + versatz, klang = verbindung.createOscillator(), laut = verbindung.createGain();
+      klang.type = 'triangle';
+      klang.frequency.value = hoehe;
+      laut.gain.setValueAtTime(0.0001, start);
+      laut.gain.exponentialRampToValueAtTime(0.9, start + 0.02);
+      laut.gain.setValueAtTime(0.9, start + 0.15);
+      laut.gain.exponentialRampToValueAtTime(0.0001, start + 0.27);
+      klang.connect(laut).connect(verbindung.destination);
+      klang.start(start);
+      klang.stop(start + 0.28);
+    }
+    await warten(1300);
   }
+  // Läuft inzwischen schon die nächste Pause, gehört ihr die Tonsitzung.
+  if (audio === verbindung) sitzung('ambient');
+  tonFreigeben(verbindung);
+  return spielt;
+}
+
+// Nimmt denselben Weg wie eine echte Pause, nur mit 3 Sekunden Wartezeit.
+export async function tonTesten() {
+  beenden();
+  tonVorbereiten();
+  await warten(3000);
+  return ton();
 }
 
 async function wachHalten() {
@@ -59,8 +100,10 @@ function pruefen() {
   anzeigen({ rest: Math.max(0, rest), vorbei });
 }
 
+// tonVorbereiten() muss vorher beim Antippen gelaufen sein.
 export function starten(sekunden, callback) {
-  beenden();
+  clearInterval(takt);
+  wachLoesen();
   anzeigen = callback;
   ende = Date.now() + sekunden * 1000;
   vorbei = false;
@@ -78,6 +121,8 @@ export function verlaengern(sekunden) {
 export function beenden() {
   clearInterval(takt);
   ende = 0;
+  if (!vorbei) tonFreigeben(audio); // nach Ablauf räumt ton() selbst auf
+  vorbei = false;
   wachLoesen();
   anzeigen(null);
 }

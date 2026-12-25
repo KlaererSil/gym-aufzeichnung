@@ -124,7 +124,10 @@ export const allesLesen = async () => {
 // Ersetzt alle Daten in einer Transaktion: Schlägt etwas fehl, bleibt der alte Stand vollständig erhalten.
 export const allesErsetzen = ({ uebungen, saetze, letzteUebung }) =>
   tx(ALLE, 'readwrite', t => {
-    for (const name of ALLE) t.objectStore(name).clear();
+    // Übrige Einstellungen gehören zum Gerät und bleiben.
+    t.objectStore('uebungen').clear();
+    t.objectStore('saetze').clear();
+    t.objectStore('einstellungen').delete('letzteUebung');
     for (const u of uebungen) t.objectStore('uebungen').put(u);
     for (const s of saetze) t.objectStore('saetze').put(s);
     if (letzteUebung) t.objectStore('einstellungen').put({ schluessel: 'letzteUebung', wert: letzteUebung });

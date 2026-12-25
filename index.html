@@ -88,8 +88,18 @@
   </form>
   <div class="row foot">
     <span class="mute">Version <span id="version">–</span></span>
-    <button class="link" id="openBackup">Sicherung</button>
+    <span><button class="link" id="openTone">Pausenton</button> <button class="link" id="openBackup">Sicherung</button></span>
   </div>
+</dialog>
+<dialog id="tone" aria-labelledby="tTitle">
+  <div class="row"><h2 id="tTitle">Pausenton</h2><button class="link" data-close>Fertig</button></div>
+  <div class="choice" id="toneKinds" role="group" aria-label="Art des Tons">
+    <button data-immer="false"><strong>Neben der Musik</strong><span>Deine Musik läuft weiter. Bei lautlos gestelltem iPhone bleibt der Ton stumm.</span></button>
+    <button data-immer="true"><strong>Immer hörbar</strong><span>Auch bei lautlos. Unterbricht aber deine Musik.</span></button>
+  </div>
+  <button class="big" id="toneTest">Ton testen</button>
+  <p id="toneState" class="mute" role="status">Der Ton kommt nach 3 Sekunden.</p>
+  <p id="tError" class="err" role="alert"></p>
 </dialog>
 <dialog id="backup" aria-labelledby="bTitle">
   <div class="row"><h2 id="bTitle">Sicherung</h2><button class="link" data-close>Fertig</button></div>

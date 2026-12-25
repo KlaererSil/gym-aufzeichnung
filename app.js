@@ -46,7 +46,7 @@ const sicher = work => async (...args) => {
     console.error(e);
     const text = 'Das hat nicht geklappt, es wurde nichts gespeichert. Schließe die App und öffne sie neu.';
     if ($('confirm').open) $('confirm').close();
-    ($('noteDialog').open ? $('nError') : $('edit').open ? $('edError') : $('dayDialog').open ? $('ddError') : $('backup').open ? $('bError') : $('exercises').open ? $('exError') : $('error')).textContent = text;
+    ($('noteDialog').open ? $('nError') : $('edit').open ? $('edError') : $('dayDialog').open ? $('ddError') : $('tone').open ? $('tError') : $('backup').open ? $('bError') : $('exercises').open ? $('exError') : $('error')).textContent = text;
   }
 };
 
@@ -373,7 +373,7 @@ const satzErfassen = sicher(async () => {
   const werte = werteLesen('weight', 'reps', 'entryError');
   if (!werte) return;
   speichertGerade = true;
-  pause.tonVorbereiten();
+  if (!state.datum) pause.tonVorbereiten();
   try {
     // Immer größer als beim vorigen Satz, damit die Reihenfolge auch bei verstellter Uhr stimmt.
     const erstellt = Math.max(Date.now(), (state.saetze.at(-1)?.erstellt ?? 0) + 1);
@@ -406,6 +406,26 @@ function pauseStarten(uebungId) {
     $('timerLess').hidden = $('timerMore').hidden = vorbei;
     $('timerText').textContent = vorbei ? 'Pause vorbei' : `Pause ${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')}`;
   });
+}
+
+function tonArtZeigen(immer) {
+  pause.tonArt(immer);
+  for (const b of $('toneKinds').children) b.setAttribute('aria-pressed', b.dataset.immer === String(immer));
+}
+
+const tonArtWaehlen = sicher(async immer => {
+  await db.einstellungSpeichern('tonImmer', immer);
+  tonArtZeigen(immer);
+});
+
+async function tonTesten() {
+  $('toneTest').disabled = true;
+  $('toneState').textContent = 'Gleich kommt der Ton …';
+  const gespielt = await pause.tonTesten();
+  $('toneTest').disabled = false;
+  $('toneState').textContent = gespielt
+    ? 'Der Ton wurde abgespielt. Nichts gehört? Dreh die Lautstärke hoch, solange die App offen ist, oder wähle „Immer hörbar“.'
+    : 'iOS hat den Ton blockiert. Schließe die App ganz und versuche es noch einmal.';
 }
 
 // Ändert die laufende Pause und merkt sich die Länge für diese Übung.
@@ -561,6 +581,9 @@ const sicherungEinlesen = sicher(async datei => {
 
 /* ---------- Bedienung ---------- */
 
+$('openTone').onclick = () => { $('toneState').textContent = 'Der Ton kommt nach 3 Sekunden.'; $('tone').showModal(); };
+$('toneTest').onclick = tonTesten;
+for (const b of $('toneKinds').children) b.onclick = () => tonArtWaehlen(b.dataset.immer === 'true');
 $('note').onclick = () => {
   $('nTitle').textContent = `Notiz zu ${aktuelle().name}`;
   $('noteText').value = aktuelle().notiz ?? '';
@@ -665,6 +688,7 @@ $('safari').hidden = navigator.standalone === true || matchMedia('(display-mode:
 offline().catch(() => {}); // Ohne Netz schlägt nur die Update-Prüfung fehl.
 
 sicher(async () => {
+  tonArtZeigen(await db.einstellung('tonImmer') ?? false);
   state.uebungId = await db.einstellung('letzteUebung') ?? null;
   await uebungenLaden();
   render();
