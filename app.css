@@ -53,11 +53,13 @@ h2 { margin: 0; font-size: 21px; }
 .values label { display: grid; justify-items: center; padding: 16px 8px; border-radius: 20px; background: var(--soft); color: var(--mute); font-size: 14px; cursor: text; }
 .values label:focus-within { outline: 3px solid var(--blue); }
 .values input { width: 100%; height: 48px; padding: 0; outline: none; color: var(--ink); font-size: 44px; font-weight: 750; line-height: 1; letter-spacing: -.03em; text-align: center; font-variant-numeric: tabular-nums; }
-#entry .err { margin: 0 0 10px; }
+form > .err:not(:empty) { margin: 0 0 10px; }
 .sub { margin: 20px 0 2px; font-size: 17px; }
-#day li { justify-content: space-between; min-height: 50px; }
+#day .item { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 #day span { color: var(--mute); }
 #day b { font-variant-numeric: tabular-nums; }
+.edHead { margin-top: 10px; }
+.wide { width: 100%; margin-top: 6px; color: var(--red); }
 
 ul { list-style: none; margin: 0; padding: 0; }
 li { display: flex; align-items: center; border-bottom: 1px solid var(--line); }

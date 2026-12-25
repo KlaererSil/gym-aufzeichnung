@@ -91,6 +91,9 @@ export const letzterTag = (uebungId, vorDatum) =>
 export const satzSpeichern = satz =>
   tx('saetze', 'readwrite', t => { t.objectStore('saetze').put(satz); });
 
+export const satzLoeschen = id =>
+  tx('saetze', 'readwrite', t => { t.objectStore('saetze').delete(id); });
+
 export const einstellung = async schluessel =>
   (await tx('einstellungen', 'readonly', t => result(t.objectStore('einstellungen').get(schluessel))))?.wert;
 

@@ -35,10 +35,20 @@ const sicher = work => async (...args) => {
   } catch (e) {
     console.error(e);
     const text = 'Das hat nicht geklappt, es wurde nichts gespeichert. Schließe die App und öffne sie neu.';
-    $($('exercises').open ? 'exError' : 'error').textContent = text;
     if ($('confirm').open) $('confirm').close();
+    ($('edit').open ? $('edError') : $('exercises').open ? $('exError') : $('error')).textContent = text;
   }
 };
+
+function rueckfrage(titel, text, loeschen) {
+  $('cTitle').textContent = titel;
+  $('cText').textContent = text;
+  $('cYes').onclick = sicher(async () => {
+    await loeschen();
+    $('confirm').close();
+  });
+  $('confirm').showModal();
+}
 
 /* ---------- Anzeige ---------- */
 
@@ -76,7 +86,8 @@ async function erfassungLaden() {
     : `Letztes Mal ${frueher.length} ${frueher.length === 1 ? 'Satz' : 'Sätze'} (${tagKurz(letzter)})`;
   $('dayTitle').textContent = !saetze.length ? '' : istHeute ? 'Heute' : tagLang(datum);
   $('day').replaceChildren(...saetze.map((s, i) =>
-    el('li', {}, el('span', { textContent: `Satz ${i + 1}` }), el('b', { textContent: satzText(s) }))));
+    el('li', {}, el('button', { className: 'item', onclick: () => satzOeffnen(s) },
+      el('span', { textContent: `Satz ${i + 1}` }), el('b', { textContent: satzText(s) })))));
 }
 
 function renderUebungen() {
@@ -174,13 +185,11 @@ const verschieben = sicher(async (uebung, schritt) => {
 
 async function loeschenFragen(uebung) {
   const n = await db.anzahlSaetze(uebung.id);
-  $('cTitle').textContent = `„${uebung.name}“ löschen?`;
-  $('cText').textContent = n === 0 ? 'Die Übung hat noch keine Einträge.'
+  const folge = n === 0 ? 'Die Übung hat noch keine Einträge.'
     : n === 1 ? 'Auch ihr Eintrag wird endgültig gelöscht.'
     : `Auch alle ${n} Einträge werden endgültig gelöscht.`;
-  $('cYes').onclick = sicher(async () => {
+  rueckfrage(`„${uebung.name}“ löschen?`, folge, async () => {
     await db.uebungLoeschen(uebung.id);
-    $('confirm').close();
     state.bearbeiten = null;
     await uebungenLaden();
     renderUebungen();
@@ -188,24 +197,29 @@ async function loeschenFragen(uebung) {
     await erfassungLaden();
     toast('Übung gelöscht');
   });
-  $('confirm').showModal();
 }
 
 /* ---------- Sätze ---------- */
+
+// Liest Gewicht und Wiederholungen. Bei ungültiger Eingabe erscheint ein Hinweis und null kommt zurück.
+function werteLesen(gewichtFeld, wdhFeld, hinweis) {
+  const gewicht = gewichtLesen($(gewichtFeld).value), wiederholungen = wiederholungenLesen($(wdhFeld).value);
+  $(hinweis).textContent = gewicht === null ? 'Gewicht bitte als Zahl eingeben, zum Beispiel 22,5.'
+    : wiederholungen === null ? 'Bitte mindestens 1 Wiederholung eingeben.' : '';
+  return gewicht === null || wiederholungen === null ? null : { gewicht, wiederholungen };
+}
 
 let speichertGerade = false;
 
 const satzErfassen = sicher(async () => {
   if (speichertGerade) return; // Ein doppelter Tap soll keinen zweiten Satz anlegen.
-  const gewicht = gewichtLesen($('weight').value), wiederholungen = wiederholungenLesen($('reps').value);
-  $('entryError').textContent = gewicht === null ? 'Gewicht bitte als Zahl eingeben, zum Beispiel 22,5.'
-    : wiederholungen === null ? 'Bitte mindestens 1 Wiederholung eingeben.' : '';
-  if (gewicht === null || wiederholungen === null) return;
+  const werte = werteLesen('weight', 'reps', 'entryError');
+  if (!werte) return;
   speichertGerade = true;
   try {
     // Immer größer als beim vorigen Satz, damit die Reihenfolge auch bei verstellter Uhr stimmt.
     const erstellt = Math.max(Date.now(), (state.saetze.at(-1)?.erstellt ?? 0) + 1);
-    const satz = { id: crypto.randomUUID(), uebungId: state.uebungId, datum: tag(), gewicht, wiederholungen, erstellt };
+    const satz = { id: crypto.randomUUID(), uebungId: state.uebungId, datum: tag(), ...werte, erstellt };
     await db.satzSpeichern(satz);
     document.activeElement?.blur();
     await erfassungLaden();
@@ -213,6 +227,39 @@ const satzErfassen = sicher(async () => {
   } finally {
     setTimeout(() => { speichertGerade = false; }, 500);
   }
+});
+
+function editDatum(wert) {
+  const datum = !wert || wert > heute() ? heute() : wert;
+  $('edDate').value = datum;
+  $('edDateText').textContent = tagLang(datum);
+}
+
+function satzOeffnen(satz) {
+  $('edName').textContent = aktuelle().name;
+  $('edDate').max = heute();
+  editDatum(satz.datum);
+  $('edWeight').value = kg(satz.gewicht);
+  $('edReps').value = satz.wiederholungen;
+  $('edError').textContent = '';
+  $('edForm').onsubmit = e => { e.preventDefault(); satzAendern(satz); };
+  $('edDelete').onclick = () => rueckfrage('Satz löschen?',
+    `${satzText(satz)} vom ${tagLang(satz.datum)} wird endgültig gelöscht.`, async () => {
+      await db.satzLoeschen(satz.id);
+      $('edit').close();
+      await erfassungLaden();
+      toast('Satz gelöscht');
+    });
+  $('edit').showModal();
+}
+
+const satzAendern = sicher(async satz => {
+  const werte = werteLesen('edWeight', 'edReps', 'edError');
+  if (!werte) return;
+  await db.satzSpeichern({ ...satz, ...werte, datum: $('edDate').value });
+  $('edit').close();
+  await erfassungLaden();
+  toast('Satz geändert');
 });
 
 const datumWaehlen = sicher(async wert => {
@@ -237,7 +284,8 @@ const zurueckkehren = sicher(async () => {
 
 $('entry').onsubmit = e => { e.preventDefault(); satzErfassen(); };
 $('date').onchange = e => datumWaehlen(e.target.value);
-for (const id of ['weight', 'reps'])
+$('edDate').onchange = e => editDatum(e.target.value);
+for (const id of ['weight', 'reps', 'edWeight', 'edReps'])
   $(id).onfocus = e => requestAnimationFrame(() => e.target.select()); // Antippen und direkt überschreiben
 document.addEventListener('visibilitychange', zurueckkehren);
 

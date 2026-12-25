@@ -55,6 +55,22 @@
   </form>
   <p class="mute version">Version <span id="version">–</span></p>
 </dialog>
+<dialog id="edit" aria-labelledby="edTitle">
+  <div class="row"><h2 id="edTitle">Satz bearbeiten</h2><button class="link" data-close>Abbrechen</button></div>
+  <form id="edForm" novalidate>
+    <div class="row edHead">
+      <span id="edName"></span>
+      <label class="date"><span id="edDateText"></span><input type="date" id="edDate" aria-label="Datum"></label>
+    </div>
+    <div class="values">
+      <label><input id="edWeight" inputmode="decimal" autocomplete="off">kg</label>
+      <label><input id="edReps" inputmode="numeric" autocomplete="off">Wiederholungen</label>
+    </div>
+    <p id="edError" class="err" role="alert"></p>
+    <button class="big">Änderungen sichern</button>
+    <button type="button" class="wide danger" id="edDelete">Satz löschen</button>
+  </form>
+</dialog>
 <dialog id="confirm" aria-labelledby="cTitle">
   <h2 id="cTitle"></h2>
   <p id="cText"></p>
