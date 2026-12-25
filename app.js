@@ -3,7 +3,7 @@ import * as db from './db.js';
 const $ = id => document.getElementById(id);
 
 const state = {
-  uebungen: [],     // alphabetisch sortiert
+  uebungen: [],     // in der selbst gewählten Reihenfolge
   uebungId: null,   // ausgewählte Übung
   bearbeiten: null, // Übung, deren Name gerade geändert wird
 };
@@ -47,17 +47,22 @@ function render() {
 
 function renderUebungen() {
   $('exError').textContent = '';
-  $('exList').replaceChildren(...state.uebungen.map(u => {
+  $('exList').replaceChildren(...state.uebungen.map((u, i) => {
     if (u.id === state.bearbeiten) {
       const input = el('input', { id: 'editName', value: u.name, maxLength: 40, autocomplete: 'off', enterKeyHint: 'done', ariaLabel: 'Neuer Name' });
-      const form = el('form', { className: 'inline' }, input, el('button', { textContent: 'Sichern' }),
-        el('button', { type: 'button', className: 'danger', textContent: 'Löschen', onclick: sicher(() => loeschenFragen(u)) }));
+      const knopf = (textContent, onclick, extra) => el('button', { type: 'button', textContent, onclick, ...extra });
+      const form = el('form', { className: 'edit' },
+        el('div', { className: 'inline' }, input, el('button', { textContent: 'Sichern' })),
+        el('div', { className: 'tools' },
+          knopf('↑ Hoch', () => verschieben(u, -1), { disabled: i === 0 }),
+          knopf('↓ Runter', () => verschieben(u, 1), { disabled: i === state.uebungen.length - 1 }),
+          knopf('Löschen', sicher(() => loeschenFragen(u)), { className: 'danger' })));
       form.onsubmit = e => { e.preventDefault(); umbenennen(u, input.value); };
       return el('li', {}, form);
     }
     const item = el('button', { className: 'item', textContent: u.name, onclick: () => auswaehlen(u.id) });
     if (u.id === state.uebungId) item.setAttribute('aria-current', 'true');
-    const edit = el('button', { className: 'act', textContent: 'Bearbeiten', ariaLabel: `${u.name} bearbeiten`, onclick: () => { state.bearbeiten = u.id; renderUebungen(); $('editName').focus(); } });
+    const edit = el('button', { className: 'act', textContent: 'Bearbeiten', ariaLabel: `${u.name} bearbeiten`, onclick: () => { state.bearbeiten = u.id; renderUebungen(); } });
     return el('li', {}, item, edit);
   }));
 }
@@ -72,7 +77,14 @@ function uebungenOeffnen() {
 /* ---------- Übungen ---------- */
 
 async function uebungenLaden() {
-  state.uebungen = (await db.uebungen()).sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
+  const alle = await db.uebungen();
+  // Übungen aus Version 0.2.0 haben noch keine Position. Sie behalten ihre alphabetische Reihenfolge.
+  alle.sort((a, b) => (a.position ?? 1e9) - (b.position ?? 1e9) || a.name.localeCompare(b.name, 'de', { numeric: true }));
+  if (alle.some(u => u.position === undefined)) {
+    alle.forEach((u, i) => { u.position = i; });
+    await db.uebungenSpeichern(alle);
+  }
+  state.uebungen = alle;
   if (!aktuelle()) state.uebungId = state.uebungen[0]?.id ?? null;
 }
 
@@ -93,8 +105,8 @@ const anlegen = sicher(async eingabe => {
   const name = eingabe.trim(), fehler = namePruefen(name);
   $('exError').textContent = fehler;
   if (fehler) return;
-  const uebung = { id: crypto.randomUUID(), name };
-  await db.uebungSpeichern(uebung);
+  const uebung = { id: crypto.randomUUID(), name, position: (state.uebungen.at(-1)?.position ?? -1) + 1 };
+  await db.uebungenSpeichern([uebung]);
   await uebungenLaden();
   await auswaehlen(uebung.id);
   toast('Übung angelegt');
@@ -106,11 +118,23 @@ const umbenennen = sicher(async (uebung, eingabe) => {
   const name = eingabe.trim(), fehler = namePruefen(name, uebung.id);
   $('exError').textContent = fehler;
   if (fehler) return;
-  await db.uebungSpeichern({ ...uebung, name });
+  await db.uebungenSpeichern([{ ...uebung, name }]);
   state.bearbeiten = null;
   await uebungenLaden();
   renderUebungen();
   render();
+});
+
+const verschieben = sicher(async (uebung, schritt) => {
+  const liste = [...state.uebungen], von = liste.indexOf(uebung);
+  liste.splice(von, 1);
+  liste.splice(von + schritt, 0, uebung);
+  await db.uebungenSpeichern(liste.map((u, position) => ({ ...u, position })));
+  await uebungenLaden();
+  const entwurf = $('editName').value;
+  renderUebungen();
+  $('editName').value = entwurf;
+  $('editName').closest('li').scrollIntoView({ block: 'nearest' });
 });
 
 async function loeschenFragen(uebung) {

@@ -52,10 +52,14 @@ li:last-child { border: 0; }
 .act { flex: none; padding: 0 4px 0 12px; color: var(--blue); font-size: 15px; }
 
 .inline { flex: 1; display: flex; gap: 8px; margin: 12px 0 0; }
-li .inline { margin: 6px 0; }
+.edit { flex: 1; padding: 8px 0; }
+.edit .inline { margin: 0; }
+.tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.tools button { padding: 0; background: var(--soft); font-size: 15px; font-weight: 600; }
+.tools button:disabled { opacity: .4; }
+.tools .danger { color: var(--red); }
 .inline input { flex: 1; width: 100%; padding: 0 14px; background: var(--soft); }
 .inline button { flex: none; background: var(--blue); color: var(--on); font-weight: 650; }
-.inline .danger { padding: 0 6px; background: none; color: var(--red); }
 .version { margin: 14px 0 0; }
 
 /* --kb ist die Höhe der eingeblendeten Tastatur, siehe app.js. */

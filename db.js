@@ -60,8 +60,8 @@ const uebungSaetze = id => IDBKeyRange.bound([id], [id, []]);
 export const uebungen = () =>
   tx('uebungen', 'readonly', t => result(t.objectStore('uebungen').getAll()));
 
-export const uebungSpeichern = uebung =>
-  tx('uebungen', 'readwrite', t => { t.objectStore('uebungen').put(uebung); });
+export const uebungenSpeichern = liste =>
+  tx('uebungen', 'readwrite', t => { for (const u of liste) t.objectStore('uebungen').put(u); });
 
 // Löscht die Übung samt allen Sätzen, ganz oder gar nicht.
 export const uebungLoeschen = id =>
