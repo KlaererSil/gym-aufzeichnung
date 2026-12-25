@@ -50,7 +50,15 @@ async function tx(stores, mode, work) {
     t.oncomplete = resolve;
     t.onabort = () => reject(t.error);
   });
-  const value = work(t);
+  let value;
+  try {
+    value = work(t);
+  } catch (e) {
+    // Ohne Abbruch würde IndexedDB die bis hierhin ausgeführten Schritte speichern.
+    done.catch(() => {});
+    t.abort();
+    throw e;
+  }
   await done;
   return value;
 }
@@ -97,6 +105,26 @@ export const satzSpeichern = satz =>
 
 export const satzLoeschen = id =>
   tx('saetze', 'readwrite', t => { t.objectStore('saetze').delete(id); });
+
+const ALLE = ['uebungen', 'saetze', 'einstellungen'];
+
+export const allesLesen = async () => {
+  const [uebungen, saetze, letzte] = await tx(ALLE, 'readonly', t => Promise.all([
+    result(t.objectStore('uebungen').getAll()),
+    result(t.objectStore('saetze').getAll()),
+    result(t.objectStore('einstellungen').get('letzteUebung')),
+  ]));
+  return { uebungen, saetze, letzteUebung: letzte?.wert ?? null };
+};
+
+// Ersetzt alle Daten in einer Transaktion: Schlägt etwas fehl, bleibt der alte Stand vollständig erhalten.
+export const allesErsetzen = ({ uebungen, saetze, letzteUebung }) =>
+  tx(ALLE, 'readwrite', t => {
+    for (const name of ALLE) t.objectStore(name).clear();
+    for (const u of uebungen) t.objectStore('uebungen').put(u);
+    for (const s of saetze) t.objectStore('saetze').put(s);
+    if (letzteUebung) t.objectStore('einstellungen').put({ schluessel: 'letzteUebung', wert: letzteUebung });
+  });
 
 export const einstellung = async schluessel =>
   (await tx('einstellungen', 'readonly', t => result(t.objectStore('einstellungen').get(schluessel))))?.wert;

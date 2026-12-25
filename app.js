@@ -1,5 +1,6 @@
 import * as db from './db.js';
 import { heute, tagKurz, tagLang, vorMonaten, kg, satzText, gewichtLesen, wiederholungenLesen } from './format.js';
+import { sicherungsDatei, sicherungLesen, DateiFehler } from './sicherung.js';
 import { besteJeTag, zeichnen } from './verlauf.js';
 
 const $ = id => document.getElementById(id);
@@ -41,15 +42,17 @@ const sicher = work => async (...args) => {
     console.error(e);
     const text = 'Das hat nicht geklappt, es wurde nichts gespeichert. Schließe die App und öffne sie neu.';
     if ($('confirm').open) $('confirm').close();
-    ($('edit').open ? $('edError') : $('dayDialog').open ? $('ddError') : $('exercises').open ? $('exError') : $('error')).textContent = text;
+    ($('edit').open ? $('edError') : $('dayDialog').open ? $('ddError') : $('backup').open ? $('bError') : $('exercises').open ? $('exError') : $('error')).textContent = text;
   }
 };
 
-function rueckfrage(titel, text, loeschen) {
+function rueckfrage(titel, text, ausfuehren, ja = 'Löschen', nein = 'Behalten') {
+  $('cYes').textContent = ja;
+  $('cNo').textContent = nein;
   $('cTitle').textContent = titel;
   $('cText').textContent = text;
   $('cYes').onclick = sicher(async () => {
-    await loeschen();
+    await ausfuehren();
     $('confirm').close();
   });
   $('confirm').showModal();
@@ -354,11 +357,82 @@ const zurueckkehren = sicher(async () => {
   const neu = verlassen.tag !== heute() || Date.now() - verlassen.zeit > 3600000;
   verlassen = null;
   if (!neu) return;
+  // Wartet schon eine neue Version, gilt sie jetzt. Der Start schaltet auf sie um.
+  if ((await navigator.serviceWorker?.getRegistration())?.waiting) return location.reload();
   state.datum = null;
   await datenLaden();
 });
 
+/* ---------- Sicherung ---------- */
+
+const anzahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
+const umfang = d => `${anzahl(d.uebungen.length, 'Übung', 'Übungen')} und ${anzahl(d.saetze.length, 'Satz', 'Sätze')}`;
+
+let sicherung = null; // Daten und fertige Datei, solange der Dialog offen ist
+
+const sicherungOeffnen = sicher(async () => {
+  // Die Datei entsteht schon hier: iOS öffnet das Teilen-Menü nur direkt nach dem Antippen.
+  const daten = await db.allesLesen();
+  sicherung = { daten, datei: sicherungsDatei(daten) };
+  $('bCount').textContent = `In der App: ${umfang(daten)}`;
+  $('bError').textContent = '';
+  $('bSave').hidden = !daten.uebungen.length;
+  if (!$('backup').open) $('backup').showModal();
+});
+
+async function sicherungSpeichern() {
+  const { datei } = sicherung;
+  $('bError').textContent = '';
+  if (navigator.canShare?.({ files: [datei] })) {
+    try {
+      await navigator.share({ files: [datei] });
+      toast('Sicherung übergeben');
+    } catch (e) {
+      if (e.name !== 'AbortError') $('bError').textContent = 'Das Teilen hat nicht geklappt. Bitte versuche es noch einmal.';
+    }
+    return;
+  }
+  const url = URL.createObjectURL(datei);
+  el('a', { href: url, download: datei.name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+const sicherungEinlesen = sicher(async datei => {
+  $('bError').textContent = '';
+  let neu;
+  try {
+    neu = sicherungLesen(await datei.text());
+  } catch (e) {
+    if (!(e instanceof DateiFehler)) throw e;
+    $('bError').textContent = e.message;
+    return;
+  }
+  const ersetzen = async () => {
+    await db.allesErsetzen(neu);
+    state.uebungId = neu.letzteUebung;
+    state.datum = state.gewaehlt = state.bearbeiten = null;
+    await uebungenLaden();
+    render();
+    await datenLaden();
+    $('backup').close();
+    if ($('exercises').open) $('exercises').close();
+    toast('Sicherung wiederhergestellt');
+  };
+  rueckfrage('Alle Daten ersetzen?',
+    `Die Sicherung${neu.vom ? ` vom ${tagLang(neu.vom)}` : ''} enthält ${umfang(neu)}. Sie ersetzt alles, was jetzt in der App ist: ${umfang(sicherung.daten)}.`,
+    ersetzen, 'Ersetzen', 'Abbrechen');
+});
+
 /* ---------- Bedienung ---------- */
+
+$('openBackup').onclick = $('firstBackup').onclick = sicherungOeffnen;
+$('bSave').onclick = sicherungSpeichern;
+$('bLoad').onclick = () => $('bFile').click();
+$('bFile').onchange = e => {
+  const datei = e.target.files[0];
+  e.target.value = ''; // damit dieselbe Datei erneut gewählt werden kann
+  if (datei) sicherungEinlesen(datei);
+};
 
 $('entry').onsubmit = e => { e.preventDefault(); satzErfassen(); };
 for (const b of $('tabs').children) b.onclick = () => ansichtWechseln(b.dataset.tab);

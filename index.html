@@ -25,6 +25,7 @@
   <section id="empty" hidden>
     <p>Noch keine Übung vorhanden. Lege deine erste an, zum Beispiel Bankdrücken.</p>
     <button class="big" id="first">Übung anlegen</button>
+    <button class="wide" id="firstBackup">Sicherung wiederherstellen</button>
   </section>
   <section id="log" hidden>
     <form id="entry" novalidate>
@@ -67,7 +68,19 @@
     <input id="newName" placeholder="Neue Übung" maxlength="40" autocomplete="off" enterkeyhint="done" aria-label="Name der neuen Übung">
     <button>Anlegen</button>
   </form>
-  <p class="mute version">Version <span id="version">–</span></p>
+  <div class="row foot">
+    <span class="mute">Version <span id="version">–</span></span>
+    <button class="link" id="openBackup">Sicherung</button>
+  </div>
+</dialog>
+<dialog id="backup" aria-labelledby="bTitle">
+  <div class="row"><h2 id="bTitle">Sicherung</h2><button class="link" data-close>Fertig</button></div>
+  <p>Deine Daten liegen nur auf diesem iPhone. Lege ab und zu eine Sicherung in „Dateien“ ab, am besten in iCloud Drive.</p>
+  <p id="bCount" class="mute"></p>
+  <button class="big" id="bSave">Sicherung speichern</button>
+  <button class="wide" id="bLoad">Sicherung wiederherstellen</button>
+  <input type="file" id="bFile" accept="application/json,.json" hidden>
+  <p id="bError" class="err" role="alert"></p>
 </dialog>
 <dialog id="dayDialog" aria-labelledby="ddTitle">
   <div class="row"><h2 id="ddTitle"></h2><button class="link" data-close>Fertig</button></div>
@@ -94,7 +107,7 @@
 <dialog id="confirm" aria-labelledby="cTitle">
   <h2 id="cTitle"></h2>
   <p id="cText"></p>
-  <div class="pair"><button data-close>Behalten</button><button class="danger" id="cYes">Löschen</button></div>
+  <div class="pair"><button data-close id="cNo">Behalten</button><button class="danger" id="cYes">Löschen</button></div>
 </dialog>
 <div id="toast" role="status"></div>
 <script type="module" src="app.js"></script>

@@ -62,7 +62,8 @@ form > .err:not(:empty) { margin: 0 0 10px; }
 .sets span { color: var(--mute); }
 .sets b { font-variant-numeric: tabular-nums; }
 .edHead { margin-top: 10px; }
-.wide { width: 100%; margin-top: 6px; color: var(--red); }
+.wide { width: 100%; margin-top: 6px; color: var(--blue); }
+.wide.danger { color: var(--red); }
 
 ul { list-style: none; margin: 0; padding: 0; }
 li { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
@@ -81,7 +82,7 @@ li:last-child { border: 0; }
 .tools .danger { color: var(--red); }
 .inline input { flex: 1; width: 100%; padding: 0 14px; background: var(--soft); }
 .inline button { flex: none; background: var(--blue); color: var(--on); font-weight: 650; }
-.version { margin: 14px 0 0; }
+.foot { margin-top: 8px; }
 
 nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; display: grid; grid-template-columns: 1fr 1fr; padding: 4px 16px max(6px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
 nav button { display: grid; justify-items: center; gap: 1px; padding: 5px; color: var(--mute); font-size: 14px; }
